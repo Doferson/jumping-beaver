@@ -41,6 +41,13 @@
   const ROCKET_TIME = 6;
   const SLED_TIME = 20;
   const WINTER_AT_M = 500;         // на этой дистанции лето сменяется зимой (для релиза поднимем)
+  const CANDY_AT_M = 1000;         // а здесь зима сменяется Конфетной страной
+  const GUM_TIME = 25;             // жвачка: сколько секунд низкая гравитация
+  const GUM_G_UP = 0.85;           // жвачка: на подъёме гравитация чуть слабее — прыжок выше
+  const GUM_G_DOWN = 0.5;          // а падает бобёр медленно, как на пузыре
+  const CEIL_Y = 70;               // выше этого бобёр не улетает (чтобы не уходил за экран)
+  const BEAR_TIME = 15;            // мармеладный мишка: сколько секунд автопилот
+  const JELLY_V = 1250;            // скорость подброса на желейном батуте
   const ROCKET_SPEED = 1150;
   const ROCKET_Y = GROUND - 170;
   const SHOP = [
@@ -87,6 +94,17 @@
     { id: 'frosty', kind: 'skin', winter: true, name: 'Ледяной', price: 400, desc: 'Бобёр из вечной мерзлоты' },
     { id: 'snowflakes', kind: 'trail', winter: true, name: 'Снежинки', price: 100, desc: 'За бобром кружат снежинки' },
     { id: 'aurora', kind: 'trail', winter: true, name: 'Северное сияние', price: 350, desc: 'Переливающийся след' },
+    // ---- конфетный магазин: открывается, когда добежишь до Конфетной страны ----
+    { id: 'gum', kind: 'boost', candy: true, name: 'Жвачка', price: 90, give: 1,
+      desc: `Первые ${GUM_TIME} сек бобёр надувает пузырь: прыгает выше и падает медленно` },
+    { id: 'bear', kind: 'boost', candy: true, name: 'Мармеладный мишка', price: 160, give: 1,
+      desc: `Первые ${BEAR_TIME} сек мишка рулит сам: бобёр прыгает через препятствия и ямы без тебя` },
+    { id: 'cupcake', kind: 'hat', candy: true, name: 'Кекс', price: 120, desc: 'С кремом и вишенкой' },
+    { id: 'heartglasses', kind: 'glasses', candy: true, name: 'Очки-сердечки', price: 80, desc: 'Влюблён в конфеты' },
+    { id: 'strawberry', kind: 'skin', candy: true, name: 'Клубничный', price: 300, desc: 'Сладкий, как клубничное варенье' },
+    { id: 'mint', kind: 'skin', candy: true, name: 'Мятный', price: 220, desc: 'Свежий, как мятный леденец' },
+    { id: 'sprinkles', kind: 'trail', candy: true, name: 'Посыпка', price: 100, desc: 'За бобром сыплется цветная посыпка' },
+    { id: 'hearts', kind: 'trail', candy: true, name: 'Сердечки', price: 150, desc: 'Бобёр бежит, сердечки летят' },
   ];
   const BOOST_IDS = SHOP.filter((i) => i.kind === 'boost').map((i) => i.id);
   const WEAR_KINDS = ['hat', 'glasses', 'skin', 'trail'];
@@ -97,6 +115,7 @@
     { title: 'Окрас', kind: 'skin' },
     { title: 'Следы', note: 'видны во время бега', kind: 'trail' },
     { title: '❄ Зимний магазин', note: 'открывается, когда добежишь до зимы', winter: true },
+    { title: '🍭 Конфетный магазин', note: 'открывается, когда добежишь до Конфетной страны', candy: true },
   ];
 
   // Окрасы бобра
@@ -106,6 +125,8 @@
     polar: { body: '#e9eef3', belly: '#ffffff', ear: '#c9d3de', tail: '#95a2b2', footB: '#b3becb', footF: '#cfd8e2', arm: '#dbe3eb' },
     pink: { body: '#f28cb8', belly: '#ffd6e8', ear: '#e06a9e', tail: '#b84a7c', footB: '#c95a8c', footF: '#e07aa8', arm: '#ea80ae' },
     gold: { body: '#f0b52a', belly: '#fff0b0', ear: '#d4951a', tail: '#a8700e', footB: '#b88010', footF: '#d49a1e', arm: '#e0a822' },
+    strawberry: { body: '#e5484d', belly: '#ffd1d6', ear: '#c73a40', tail: '#9c2a30', footB: '#a83238', footF: '#c94048', arm: '#d9444b' },
+    mint: { body: '#7fd6b5', belly: '#e9fff5', ear: '#5fbf9c', tail: '#3a9478', footB: '#46a585', footF: '#62bf9e', arm: '#72ccab' },
     frosty: { body: '#9fd2f0', belly: '#e6f6ff', ear: '#7ab8de', tail: '#4f8fbf', footB: '#5e9fcc', footF: '#7fb9e0', arm: '#8ec6ea' },
   };
 
@@ -241,6 +262,10 @@
   let bgWinterReady = false;
   bgWinter.onload = () => { bgWinterReady = true; };
   bgWinter.src = 'winter-scene.jpg';
+  const bgCandy = new Image();
+  let bgCandyReady = false;
+  bgCandy.onload = () => { bgCandyReady = true; };
+  bgCandy.src = 'candy-scene.jpg';
 
   // ---------- Сохранение ----------
   function loadSave() {
@@ -249,6 +274,7 @@
       inv: Object.fromEntries(BOOST_IDS.map((id) => [id, 0])),
       owned: {}, hat: null, glasses: null, skin: null, trail: null,
       winter: false,       // до зимы хоть раз добежал — открыт зимний магазин
+      candy: false,        // до Конфетной страны добежал — открыт конфетный магазин
     };
     try {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -259,6 +285,7 @@
         if (s.owned) for (const it of SHOP) if (it.kind !== 'boost' && s.owned[it.id]) d.owned[it.id] = true;
         for (const k of WEAR_KINDS) if (d.owned[s[k]]) d[k] = s[k];
         d.winter = !!s.winter;
+        d.candy = !!s.candy;
       }
     } catch (e) { /* пусто */ }
     return d;
@@ -307,6 +334,9 @@
     rocket() { tone(120, 0.6, 'sawtooth', 0.07, 600); },
     winter() { [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.5, 'sine', 0.06, null, i * 0.12)); },
     throwBall() { tone(500, 0.12, 'sine', 0.08, 200); },
+    candy() { [784, 988, 1175, 1568, 1319, 1568].forEach((f, i) => tone(f, 0.3, 'triangle', 0.07, null, i * 0.09)); },
+    boing() { tone(180, 0.35, 'sine', 0.16, 720); tone(360, 0.2, 'triangle', 0.05, 1100, 0.03); },
+    sticky() { tone(140, 0.12, 'sine', 0.05, 90); },
     smash() { tone(160, 0.18, 'square', 0.08, 60); tone(900, 0.1, 'triangle', 0.05, 400, 0.02); },
   };
 
@@ -381,7 +411,7 @@
   // какая музыка должна играть сейчас
   function desiredTrack() {
     if (state === 'play') {
-      if (run.rocket || run.sled || run.stilts) return 'parade';
+      if (run.rocket || run.sled || run.stilts || run.gum || run.bear) return 'parade';
       if (speed >= TENSE_ON || (mus.track === 'tense' && speed >= TENSE_OFF)) return 'tense';
       return 'calm';
     }
@@ -450,18 +480,25 @@
   // мир: summer | winter; zoneBlend плавно идёт 0 → 1 при переходе в зиму
   let zone = 'summer', zoneBlend = 0; // забег всегда начинается летом
   let ices = [];                   // скользкие ледяные участки (только зимой)
+  let worldV = 0;                  // текущая скорость мира (для автопилота)
+  let candyBlend = 0;              // 0 → 1 при переходе из зимы в Конфетную страну
+  let jellies = [];                // желейные батуты (только в Конфетной стране)
+  let caramels = [];               // липкая карамель — замедляет
+  let platforms = [];              // второй ярус: доски / льдины / вафли на разной высоте
+  const PLAT_H = 18;               // толщина платформы
   let iceF = 1;                    // множитель скорости на льду
   const snow = Array.from({ length: 110 }, () => ({ x: Math.random() * SW, y: Math.random() * SH, r: 1 + Math.random() * 2.2, s: 30 + Math.random() * 50, ph: Math.random() * 6.28 }));
   // активные бонусы текущего забега
   const RUN_DEFAULT = {
     stilts: false, stiltT: 0, rocket: false, rocketT: 0, magnet: false, double: false, clover: false,
     snowball: false, sled: false, sledT: 0, logsUsed: 0, enteredWinter: false,
+    gum: false, gumT: 0, bear: false, bearT: 0, bearPit: null, enteredCandy: false,
   };
   const run = { ...RUN_DEFAULT };
 
   const beaver = {
     y: GROUND, vy: 0, onGround: true, jumps: 0, coyote: 0, buffer: 0,
-    runT: 0, spin: 0, squash: 0, rot: 0, dieType: null, inv: 0,
+    runT: 0, spin: 0, squash: 0, rot: 0, dieType: null, inv: 0, plat: null,
   };
 
   const maxJumps = () => (save.hat === 'propeller' ? 3 : 2);
@@ -469,15 +506,15 @@
 
   function reset() {
     speed = START_SPEED; dist = 0; runCoins = 0; time = 0;
-    obstacles = []; pits = []; coins = []; particles = []; popups = []; ices = [];
+    obstacles = []; pits = []; coins = []; particles = []; popups = []; ices = []; jellies = []; caramels = []; platforms = [];
     nextSpawn = 520; iceF = 1;
     zone = 'summer';
-    zoneBlend = 0;
+    zoneBlend = 0; candyBlend = 0;
     newBest = false; shake = 0; banner = null;
     Object.assign(run, RUN_DEFAULT);
     Object.assign(beaver, {
       y: GROUND, vy: 0, onGround: true, jumps: 0, coyote: 0, buffer: 0,
-      spin: 0, squash: 0, rot: 0, dieType: null, inv: 0,
+      spin: 0, squash: 0, rot: 0, dieType: null, inv: 0, plat: null,
     });
   }
 
@@ -489,6 +526,8 @@
     if (save.inv.double > 0) { save.inv.double--; run.double = true; }
     if (save.inv.clover > 0) { save.inv.clover--; run.clover = true; }
     if (save.inv.sled > 0) { save.inv.sled--; run.sled = true; run.sledT = SLED_TIME; }
+    if (save.inv.gum > 0) { save.inv.gum--; run.gum = true; run.gumT = GUM_TIME; }
+    if (save.inv.bear > 0) { save.inv.bear--; run.bear = true; run.bearT = BEAR_TIME; }
     if (save.inv.snowball > 0) {
       save.inv.snowball--; run.snowball = true;
       // бобёр кидает снежок вперёд
@@ -590,7 +629,8 @@
   // ---------- Генерация уровня ----------
   const rand = (a, b) => a + Math.random() * (b - a);
 
-  function addCoin(x, y, crystal = false) { coins.push({ x, y, phase: Math.random() * 6.28, gone: false, mag: false, crystal }); }
+  // gem: null — обычная монетка, 'crystal' — ледяной кристалл, 'candy' — конфета (обе по 5 монет)
+  function addCoin(x, y, gem = null) { coins.push({ x, y, phase: Math.random() * 6.28, gone: false, mag: false, gem }); }
 
   // Дуга монеток: центр cx, n штук, высота дуги height над baseY
   function coinArc(cx, n, spacing, baseY, height) {
@@ -603,12 +643,22 @@
 
   // зимой те же препятствия выглядят по-зимнему: бревно → сугроб, камень → льдина, пень → снеговик
   const WINTER_OBST = { log: 'drift', rock: 'iceblock', stump: 'snowman' };
+  // в Конфетной стране: бревно → шоколадка, камень → мармеладный мишка, пень → леденец
+  const CANDY_OBST = { log: 'choco', rock: 'gummy', stump: 'lolly' };
+  const GUMMY_COLORS = ['#ff4d6d', '#4fd65a', '#ffb020', '#9a5cff', '#ff7a2f'];
   function addObstacle(type, x) {
     if (zone === 'winter') type = WINTER_OBST[type];
-    const sizes = { log: [72, 40], rock: [52, 54], stump: [56, 86], drift: [84, 38], iceblock: [52, 56], snowman: [52, 92] };
+    else if (zone === 'candy') type = CANDY_OBST[type];
+    const sizes = {
+      log: [72, 40], rock: [52, 54], stump: [56, 86], drift: [84, 38], iceblock: [52, 56], snowman: [52, 92],
+      choco: [78, 40], gummy: [50, 56], lolly: [54, 92],
+    };
     const [w, h] = sizes[type];
-    obstacles.push({ type, x, w, h });
-    return obstacles[obstacles.length - 1];
+    const o = { type, x, w, h };
+    if (type === 'gummy') o.color = GUMMY_COLORS[Math.random() * GUMMY_COLORS.length | 0];
+    if (type === 'lolly') o.color = Math.random() < 0.5 ? '#ff5fa8' : '#3fb6ff';
+    obstacles.push(o);
+    return o;
   }
 
   function pick(pool) {
@@ -618,7 +668,7 @@
     return pool[0][0];
   }
 
-  function spawnChunk() {
+  function spawnChunk(force) {
     const x0 = W + 60;
     const lvl = Math.min(1, time / 90);          // 0 → 1 за полторы минуты
     const sp = 36 * speed / START_SPEED;         // шаг монет в дуге растёт со скоростью
@@ -626,10 +676,13 @@
 
     const luck = run.clover ? 2.5 : 1;
     const winter = zone === 'winter';
-    const type = pick([
+    const candy = zone === 'candy';
+    const type = force || pick([
       ['coins', 3 * luck], ['log', 3], ['rock', 3], ['pit', 2 + 2 * lvl],
       ['stump', 1 + 2 * lvl], ['high', 1.5 * luck], ['combo', 3 * lvl],
       ['ice', winter ? 2.5 : 0],
+      ['jelly', candy ? 2.5 : 0], ['caramel', candy ? 2 : 0],
+      ['plats', 3],
     ]);
 
     switch (type) {
@@ -661,7 +714,8 @@
       }
       case 'high': {
         const n = 4;
-        for (let i = 0; i < n; i++) addCoin(x0 + i * 40, GROUND - 240, winter && i === 1 && Math.random() < 0.6);
+        const gem = candy ? 'candy' : winter ? 'crystal' : null;
+        for (let i = 0; i < n; i++) addCoin(x0 + i * 40, GROUND - 240, gem && i === 1 && Math.random() < 0.6 ? gem : null);
         len = n * 40;
         break;
       }
@@ -669,7 +723,46 @@
         const w = rand(280, 460);
         ices.push({ x: x0, w });
         for (let x = 40; x < w - 20; x += 46) addCoin(x0 + x, GROUND - 32);
-        if (Math.random() < 0.5) addCoin(x0 + w / 2, GROUND - 200, true);
+        if (Math.random() < 0.5) addCoin(x0 + w / 2, GROUND - 200, 'crystal');
+        len = w;
+        break;
+      }
+      case 'plats': { // второй ярус: 2–4 платформы лесенкой на разной высоте, внизу — помеха
+        const n = 2 + (Math.random() * 3 | 0);
+        const kind = zone;
+        const gem = candy ? 'candy' : winter ? 'crystal' : null;
+        let x = x0, h = rand(95, 125);
+        for (let i = 0; i < n; i++) {
+          const w = rand(170, 270);
+          platforms.push({ x, y: GROUND - h, w, kind, seed: Math.random() * 1000 | 0 });
+          for (let cx = x + 28; cx < x + w - 20; cx += 44) addCoin(cx, GROUND - h - 32);
+          if (gem && i === n - 1 && Math.random() < 0.5) addCoin(x + w / 2, GROUND - h - 110, gem);
+          x += w + rand(80, 150) * speed / START_SPEED;
+          // следующая выше или ниже, но так, чтобы допрыгнуть одним прыжком
+          h = Math.max(95, Math.min(250, h + (Math.random() < 0.6 ? rand(40, 90) : -rand(40, 80))));
+        }
+        const span = x - x0;
+        // внизу что-то мешает — наверху безопаснее (только низкие препятствия, чтобы не упирались в доски)
+        const r = Math.random();
+        if (r < 0.45) addObstacle(Math.random() < 0.5 ? 'log' : 'rock', x0 + span * rand(0.3, 0.6));
+        else if (r < 0.8) pits.push({ x: x0 + span * rand(0.3, 0.55), w: Math.min(200, rand(110, 160) + lvl * 40) });
+        len = span;
+        break;
+      }
+      case 'jelly': { // желейный батут: подбрасывает высоко, наверху дуга монет и конфета
+        const w = 86;
+        jellies.push({ x: x0, w, sq: 0 });
+        const up = JELLY_V / GRAVITY;              // время подъёма до вершины
+        const apex = x0 + w / 2 + speed * up;
+        coinArc(apex, 6, sp * 1.15, GROUND - 120, 200);
+        addCoin(apex, GROUND - 330, 'candy');
+        len = w + speed * up * 2;
+        break;
+      }
+      case 'caramel': { // липкая карамель: на ней бобёр бежит медленнее
+        const w = rand(220, 360);
+        caramels.push({ x: x0, w });
+        for (let x = 40; x < w - 20; x += 46) addCoin(x0 + x, GROUND - 32);
         len = w;
         break;
       }
@@ -786,7 +879,8 @@
     shake = Math.max(0, shake - dt);
     updateParticles(dt);
     updateSnow(dt);
-    if (zone === 'winter' && zoneBlend < 1) zoneBlend = Math.min(1, zoneBlend + dt / 2.5);
+    if (zone !== 'summer' && zoneBlend < 1) zoneBlend = Math.min(1, zoneBlend + dt / 2.5);
+    if (zone === 'candy' && candyBlend < 1) candyBlend = Math.min(1, candyBlend + dt / 2.5);
 
     if (state === 'menu' || state === 'shop') {
       // фон крутится только в меню; если магазин открыт из забега — мир стоит
@@ -805,13 +899,16 @@
       speed = Math.max(0, speed - speed * 3 * dt);
     }
 
-    // лёд разгоняет бобра, санки — тоже
-    const onIce = state === 'play' && !run.rocket && !run.stilts && beaver.onGround &&
-      ices.some((i) => BX > i.x && BX < i.x + i.w);
-    iceF += ((onIce ? 1.35 : 1) - iceF) * Math.min(1, dt * (onIce ? 3 : 1.5));
+    // лёд разгоняет бобра, санки — тоже; карамель — тормозит
+    const grounded = state === 'play' && !run.rocket && !run.stilts && beaver.onGround && !beaver.plat;
+    const onIce = grounded && ices.some((i) => BX > i.x && BX < i.x + i.w);
+    const onCaramel = grounded && caramels.some((c) => BX > c.x && BX < c.x + c.w);
+    const surf = onIce ? 1.35 : onCaramel ? 0.68 : 1;
+    iceF += (surf - iceF) * Math.min(1, dt * (surf !== 1 ? 3 : 1.5));
     const sledF = run.sled && !run.rocket ? 1.2 : 1;
     // мир едет влево (на ракете — гораздо быстрее)
     const v = state === 'play' && run.rocket ? ROCKET_SPEED : speed * iceF * sledF;
+    worldV = v;
     const dx = v * dt;
     if (state === 'play') dist += dx;
 
@@ -819,17 +916,24 @@
       const m = dist / PX_PER_METER;
       // переход в зиму
       if (zone === 'summer' && m >= WINTER_AT_M) enterWinter();
+      else if (zone === 'winter' && m >= CANDY_AT_M) enterCandy();
     }
     if (banner) { banner.t += dt; if (banner.t > 3) banner = null; }
     bgX += dx * 0.3; groundX += dx;
     for (const o of obstacles) o.x -= dx;
     for (const p of pits) p.x -= dx;
     for (const i of ices) i.x -= dx;
+    for (const j of jellies) { j.x -= dx; j.sq = Math.max(0, j.sq - dt * 3); }
+    for (const c of caramels) c.x -= dx;
+    for (const p of platforms) p.x -= dx;
     for (const c of coins) c.x -= dx;
     for (const p of popups) p.x -= dx * 0.5;
     obstacles = obstacles.filter((o) => o.x + o.w > -60);
     pits = pits.filter((p) => p.x + p.w > -60);
     ices = ices.filter((i) => i.x + i.w > -60);
+    jellies = jellies.filter((j) => j.x + j.w > -60);
+    caramels = caramels.filter((c) => c.x + c.w > -60);
+    platforms = platforms.filter((p) => p.x + p.w > -60);
     coins = coins.filter((c) => c.x > -40 && !c.gone);
 
     if (state === 'play') {
@@ -852,7 +956,11 @@
 
     b.buffer = Math.max(0, b.buffer - dt);
     b.inv = Math.max(0, b.inv - dt);
-    if (!onIce && !(run.sled && !run.stilts)) b.runT += dt * v / (run.stilts ? 80 : 40);
+    if (onCaramel) {
+      b.runT += dt * v / 70; // вязнет — ноги двигаются медленно
+      if (Math.random() < dt * 10) spawnParticle({ x: BX + rand(-12, 12), y: GROUND - 2, vx: -v * 0.6, vy: rand(-90, -30), max: 0.35, size: rand(3, 5), color: '#e0952a', g: 600 });
+      if (Math.random() < dt * 3) sfx.sticky();
+    } else if (!onIce && !(run.sled && !run.stilts)) b.runT += dt * v / (run.stilts ? 80 : 40);
     else if (onIce && Math.random() < 0.5) {
       spawnParticle({ x: BX + rand(-10, 10), y: GROUND - 2, vx: -v * 0.5, vy: rand(-80, -20), max: 0.3, size: rand(2, 4), color: '#e6f6ff', shape: 'star' });
     }
@@ -860,6 +968,19 @@
       run.sledT -= dt;
       if (Math.random() < 0.6) spawnParticle({ x: BX - 30, y: GROUND - 4, vx: -v * 0.4 - 80, vy: rand(-120, -40), max: 0.35, size: rand(3, 6), color: '#ffffff', g: 400 });
       if (run.sledT <= 0) { run.sled = false; popup(BX, b.y - 70, 'Санки всё!', '#d6f0ff', 20); chips(BX, GROUND - 8, 8); }
+    }
+    if (run.gum && !run.rocket) {
+      run.gumT -= dt;
+      if (run.gumT <= 0) {
+        run.gum = false;
+        popup(BX, b.y - 70, 'Пузырь лопнул!', '#ff9ad5', 20);
+        sfx.crack();
+        for (let i = 0; i < 10; i++) spawnParticle({ x: BX + 30, y: b.y - 36, vx: rand(-200, 200), vy: rand(-200, 100), max: 0.4, size: rand(3, 6), color: '#ff8fc8', g: 500 });
+      }
+    }
+    if (run.bear && !run.rocket) {
+      run.bearT -= dt;
+      if (run.bearT <= 0 && b.onGround) { run.bear = false; run.bearPit = null; popup(BX, b.y - 70, 'Мишка устал, дальше сам!', '#ffb020', 20); }
     }
     if (b.spin > 0) b.spin = Math.max(0, b.spin - dt / 0.45);
     b.squash += (0 - b.squash) * Math.min(1, dt * 12);
@@ -886,8 +1007,9 @@
   function updateWalking(dt) {
     const b = beaver;
     const prevY = b.y;
-    b.vy += GRAVITY * dt;
+    b.vy += GRAVITY * dt * (run.gum ? (b.vy < 0 ? GUM_G_UP : GUM_G_DOWN) : 1);
     b.y += b.vy * dt;
+    if (b.y < CEIL_Y && b.vy < 0) { b.y = CEIL_Y; b.vy = 0; }
 
     // ходули: таймер и снятие
     if (run.stilts) {
@@ -904,15 +1026,35 @@
 
     const floor = floorY();
     const overPit = !run.stilts && !run.snowball && pits.some((p) => BX > p.x + 8 && BX < p.x + p.w - 8);
-    if (!overPit && b.vy >= 0 && b.y >= floor && prevY <= floor + 1) {
+    // платформы пропускают снизу и держат сверху (только когда падаешь на них)
+    const plat = run.stilts || b.vy < 0 ? null :
+      platforms.find((p) => BX + 14 > p.x && BX - 14 < p.x + p.w && prevY <= p.y + 1 && b.y >= p.y);
+    if (plat) {
+      if (!b.onGround) { b.squash = 0.3; dust(BX, plat.y, 4); }
+      b.y = plat.y; b.vy = 0; b.onGround = true; b.jumps = 0; b.plat = plat;
+      if (b.buffer > 0) { b.buffer = 0; doJump(); }
+    } else if (!overPit && b.vy >= 0 && b.y >= floor && prevY <= floor + 1) {
       if (!b.onGround) { b.squash = 0.3; dust(BX, GROUND, 5); }
-      b.y = floor; b.vy = 0; b.onGround = true; b.jumps = 0;
+      b.y = floor; b.vy = 0; b.onGround = true; b.jumps = 0; b.plat = null;
       if (b.buffer > 0) { b.buffer = 0; doJump(); }
     } else {
       if (b.onGround) { b.onGround = false; b.coyote = 0.08; } // сошёл с края
+      b.plat = null;
       b.coyote = Math.max(0, b.coyote - dt);
       if (b.coyote === 0 && b.jumps === 0) b.jumps = 1;
     }
+
+    // желейный батут: наступил — улетел вверх
+    if (b.onGround && !b.plat && !run.stilts) {
+      const j = jellies.find((jj) => BX > jj.x + 6 && BX < jj.x + jj.w - 6);
+      if (j) {
+        j.sq = 1;
+        b.vy = -JELLY_V; b.onGround = false; b.jumps = 1; b.spin = 1; b.squash = -0.3;
+        sfx.boing();
+        for (let i = 0; i < 8; i++) spawnParticle({ x: BX + rand(-30, 30), y: GROUND - 6, vx: rand(-120, 120), vy: rand(-260, -80), max: 0.45, size: rand(4, 7), color: '#ff7ac0', g: 900 });
+      }
+    }
+    if (run.bear && !run.stilts) bearAutopilot();
 
     if (!run.stilts) {
       // упал в яму (или ударился о стенку ямы)
@@ -934,13 +1076,55 @@
     }
   }
 
+  // Мармеладный мишка: сам прыгает перед препятствиями и ямами
+  function bearAutopilot() {
+    const b = beaver, v = worldV;
+    if (b.onGround && b.plat) {
+      // на платформе: у края прыгаем дальше — к следующей платформе или через то, что внизу
+      if (b.plat.x + b.plat.w - BX < v * 0.06 + 12) doJump();
+      return;
+    }
+    if (b.onGround) {
+      run.bearPit = null;
+      const ob = obstacles.find((o) => { const d = o.x + 5 - (BX + 19); return d > 0 && d < v * 0.13 + 12; });
+      if (ob) { doJump(); return; }
+      const pit = pits.find((p) => { const d = p.x + 8 - BX; return d > 0 && d < v * 0.035 + 14; });
+      if (pit && !run.snowball) { run.bearPit = pit; doJump(); }
+    } else if (b.vy > 0 && b.jumps < maxJumps()) {
+      // снижаемся, а впереди препятствие (например, со жвачкой летим дольше) — прыгаем ещё раз
+      const danger = obstacles.find((o) => {
+        const d = o.x + 5 - (BX + 19);
+        return d > -o.w && d < v * 0.12 + 10 && b.y > GROUND - o.h - 30;
+      });
+      if (danger) { doJump(); return; }
+      // приземлимся в яму (с земли через широкую яму или спрыгнув с платформы) — прыгаем ещё раз
+      if (!run.snowball && b.y > GROUND - 170) {
+        const tLand = (GROUND - b.y) / Math.max(1, b.vy);
+        const lx = BX + v * tLand;
+        const below = platforms.some((p) => lx > p.x && lx < p.x + p.w && p.y > b.y);
+        if (!below && pits.some((p) => lx > p.x - 10 && lx < p.x + p.w + 10 && BX < p.x + p.w - 8)) doJump();
+      }
+    }
+  }
+
   function smashObstacle(o) {
     obstacles = obstacles.filter((x) => x !== o);
     for (let i = 0; i < 14; i++) {
-      spawnParticle({ x: o.x + o.w / 2 + rand(-10, 10), y: GROUND - o.h / 2 + rand(-10, 10), vx: rand(-60, 360), vy: rand(-380, -120), max: rand(0.4, 0.7), size: rand(4, 8), color: Math.random() < 0.5 ? '#ffffff' : '#bfe3ff', g: 1000 });
+      spawnParticle({ x: o.x + o.w / 2 + rand(-10, 10), y: GROUND - o.h / 2 + rand(-10, 10), vx: rand(-60, 360), vy: rand(-380, -120), max: rand(0.4, 0.7), size: rand(4, 8), color: zone === 'candy' ? GUMMY_COLORS[i % GUMMY_COLORS.length] : Math.random() < 0.5 ? '#ffffff' : '#bfe3ff', g: 1000 });
     }
     sfx.smash();
     shake = 0.12;
+  }
+
+  function enterCandy() {
+    zone = 'candy';
+    run.enteredCandy = true;
+    time = 0; // скорость снова начинается с медленной
+    ices = [];
+    banner = { str: '🍭 Конфетная страна! 🍭', t: 0 };
+    sfx.candy();
+    if (!save.candy) { save.candy = true; popup(BX + 160, 150, 'Открыт конфетный магазин!', '#ffb3e0', 22); }
+    writeSave();
   }
 
   function enterWinter() {
@@ -955,7 +1139,7 @@
 
   // Снегопад: летит в экранных координатах
   function updateSnow(dt) {
-    if (zone !== 'winter') return;
+    if (zone === 'summer') return;
     const wind = state === 'play' ? speed * 0.25 : 40;
     for (const f of snow) {
       f.y += f.s * dt;
@@ -990,6 +1174,16 @@
       const wave = Math.sin(clock * 5) * 5;
       colors.forEach((c, i) => spawnParticle({ x: backX, y: b.y - 42 + i * 8 + wave, vx: -v, vy: 0, max: 0.6, w, h: 8, color: c, alpha: 0.6 }));
     }
+    else if (save.trail === 'sprinkles' && trailT > 0.03) {
+      trailT = 0;
+      spawnParticle({ x: backX, y: b.y - 30 + rand(-18, 18), vx: -v * 0.8 + rand(-40, 40), vy: rand(-60, 80), g: 300, max: rand(0.5, 0.8), w: 8, h: 3, rot: rand(0, 3.14), color: GUMMY_COLORS[Math.random() * GUMMY_COLORS.length | 0] });
+    } else if (save.trail === 'hearts' && trailT > 0.08) {
+      trailT = 0;
+      spawnParticle({ x: backX, y: b.y - 34 + rand(-16, 16), vx: -v * 0.8, vy: rand(-70, -20), max: rand(0.7, 1), size: rand(5, 8), color: Math.random() < 0.6 ? '#ff4d7d' : '#ff9ad5', shape: 'heart' });
+    }
+    if (save.skin === 'strawberry' && Math.random() < dt * 6) { // семечки-блёстки
+      spawnParticle({ x: BX + rand(-22, 22), y: b.y - rand(10, 60), vx: -v * 0.3, vy: rand(-20, 20), max: 0.4, size: 2.5, color: '#fff3b0' });
+    }
     if (save.skin === 'frosty' && Math.random() < dt * 8) {
       spawnParticle({ x: BX + rand(-24, 24), y: b.y - rand(10, 60), vx: -v * 0.3, vy: rand(10, 40), max: 0.6, size: rand(3, 5), color: '#e6f6ff', shape: 'flake', rot: 0 });
     }
@@ -1016,12 +1210,13 @@
       }
       if (Math.abs(c.x - BX) < 30 && c.y > top - 10 && c.y < bottom + 10) {
         c.gone = true;
-        const val = (c.crystal ? 5 : 1) * (run.double ? 2 : 1);
+        const val = (c.gem ? 5 : 1) * (run.double ? 2 : 1);
         runCoins += val;
         sfx.coin();
-        if (c.crystal) tone(1760, 0.2, 'sine', 0.06, null, 0.1);
+        if (c.gem) tone(1760, 0.2, 'sine', 0.06, null, 0.1);
         sparkle(c.x, c.y);
-        popup(c.x, c.y, '+' + val, c.crystal ? '#9fe6ff' : '#ffe066', c.crystal ? 26 : 20);
+        const col = c.gem === 'crystal' ? '#9fe6ff' : c.gem === 'candy' ? '#ff9ad5' : '#ffe066';
+        popup(c.x, c.y, '+' + val, col, c.gem ? 26 : 20);
       }
     }
   }
@@ -1099,16 +1294,22 @@
     ctx.fillStyle = '#10201a';
     fillView();
     if (zoneBlend < 1 && bgReady) drawBgImage(bg, H);
-    if (zoneBlend > 0 && bgWinterReady) {
+    if (zoneBlend > 0 && candyBlend < 1 && bgWinterReady) {
       ctx.globalAlpha = zoneBlend;
       drawBgImage(bgWinter, 565);
       ctx.globalAlpha = 1;
     }
-    // затемнение, чтобы фон ушёл назад, а бобёр и монетки читались
-    ctx.fillStyle = 'rgba(6, 16, 12, 0.38)';
+    if (candyBlend > 0 && bgCandyReady) {
+      ctx.globalAlpha = candyBlend;
+      drawBgImage(bgCandy, 552); // глазурь на картинке совпадает с линией земли
+      ctx.globalAlpha = 1;
+    }
+    // затемнение, чтобы фон ушёл назад, а бобёр и монетки читались (конфетный фон яркий — темним сильнее)
+    ctx.fillStyle = `rgba(6, 16, 12, ${0.38 + 0.08 * candyBlend})`;
     fillView();
-    if (zoneBlend > 0) { // зимой чуть холоднее
-      ctx.fillStyle = `rgba(20, 40, 80, ${0.12 * zoneBlend})`;
+    const cold = zoneBlend * (1 - candyBlend);
+    if (cold > 0) { // зимой чуть холоднее
+      ctx.fillStyle = `rgba(20, 40, 80, ${0.12 * cold})`;
       fillView();
     }
   }
@@ -1116,6 +1317,7 @@
   const GROUND_THEME = {
     summer: { dirt: '#3a2617', dark: '#2b1b0f', light: '#4b321e', grass: '#3f8a24', top: '#7cc63b', tuft: '#9be05a' },
     winter: { dirt: '#262b40', dark: '#1c2033', light: '#353d5a', grass: '#c3d4ea', top: '#ffffff', tuft: '#ffffff' },
+    candy: { dirt: '#5b3420', dark: '#3f2214', light: '#7a4a2e', grass: '#f27fbc', top: '#ffc8e6', tuft: '#ffffff', candy: true },
   };
 
   function groundSegment(x1, x2, th) {
@@ -1126,8 +1328,20 @@
     ctx.fillStyle = th.dirt;
     ctx.fillRect(x1, GROUND, x2 - x1, VB - GROUND);
     const off = groundX % 64;
+    // шоколадная плитка вместо камешков
+    if (th.candy) {
+      ctx.strokeStyle = th.dark; ctx.lineWidth = 3;
+      for (let row = 0, gy = GROUND + 22; gy < VB; row++, gy += 30) {
+        ctx.beginPath(); ctx.moveTo(x1, gy); ctx.lineTo(x2, gy); ctx.stroke();
+        const sh = row % 2 ? 24 : 0;
+        for (let gx = -off - sh; gx < W + 64; gx += 48) {
+          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + 30); ctx.stroke();
+          ctx.fillStyle = th.light; ctx.fillRect(gx + 4, gy + 4, 18, 3);
+        }
+      }
+    }
     // камешки в земле; на вертикальном экране земли больше — повторяем узор вниз
-    for (let row = 0, gy = GROUND; gy < VB; row++, gy += 80) {
+    for (let row = 0, gy = GROUND; !th.candy && gy < VB; row++, gy += 80) {
       const sh = row % 2 ? 32 : 0;
       for (let gx = -off - sh; gx < W + 64; gx += 64) {
         ctx.fillStyle = th.dark;
@@ -1152,6 +1366,16 @@
     ctx.fillRect(x1, GROUND - 4, x2 - x1, 6);
     for (let gx = -off; gx < W + 64; gx += 32) {
       ctx.fillStyle = th.grass;
+      if (th.candy) { // потёки глазури и посыпка
+        rrect(gx + 4, GROUND + 10, 9, 16, 4.5); ctx.fill();
+        rrect(gx + 20, GROUND + 10, 7, 9, 3.5); ctx.fill();
+        const k = Math.floor((gx + off) / 32 + 1000);
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = GUMMY_COLORS[(k * 3 + i) % GUMMY_COLORS.length];
+          ctx.fillRect(gx + 3 + i * 10, GROUND + 1 + ((k + i) % 3) * 3, 5, 2);
+        }
+        continue;
+      }
       ctx.fillRect(gx + 4, GROUND + 14, 8, 6);
       ctx.fillRect(gx + 20, GROUND + 14, 4, 10);
       ctx.fillStyle = th.tuft;
@@ -1160,14 +1384,21 @@
     ctx.restore();
   }
 
-  function drawGroundTheme(th, winter) {
+  function drawGroundTheme(th, winter, candy = false) {
     const holes = pits.filter((p) => p.x < VR && p.x + p.w > VL).sort((a, b) => a.x - b.x);
     for (const p of holes) {
       const g = ctx.createLinearGradient(0, GROUND, 0, VB);
-      g.addColorStop(0, winter ? '#123052' : '#120c07');
-      g.addColorStop(1, winter ? '#02060c' : '#000');
+      g.addColorStop(0, candy ? '#6e3a1c' : winter ? '#123052' : '#120c07');
+      g.addColorStop(1, candy ? '#1e0d05' : winter ? '#02060c' : '#000');
       ctx.fillStyle = g;
       ctx.fillRect(p.x, GROUND, p.w, VB - GROUND);
+      if (candy) { // шоколадная река: волны и блики
+        ctx.fillStyle = '#8a4a24';
+        ctx.fillRect(p.x, GROUND + 10, p.w, 8);
+        ctx.fillStyle = 'rgba(255, 220, 190, 0.35)';
+        for (let k = 0; k < 3; k++) ctx.fillRect(p.x + 12 + ((clock * 40 + k * 53) % Math.max(1, p.w - 40)), GROUND + 12 + k * 12, 20, 3);
+        continue;
+      }
       if (winter) { // полынья: блики на воде
         ctx.fillStyle = 'rgba(160, 210, 255, 0.35)';
         for (let k = 0; k < 3; k++) ctx.fillRect(p.x + 14 + ((clock * 30 + k * 47) % Math.max(1, p.w - 40)), GROUND + 12 + k * 14, 18, 2);
@@ -1183,9 +1414,14 @@
 
   function drawGround() {
     if (zoneBlend < 1) drawGroundTheme(GROUND_THEME.summer, false);
-    if (zoneBlend > 0) {
+    if (zoneBlend > 0 && candyBlend < 1) {
       ctx.globalAlpha = zoneBlend;
       drawGroundTheme(GROUND_THEME.winter, true);
+      ctx.globalAlpha = 1;
+    }
+    if (candyBlend > 0) {
+      ctx.globalAlpha = candyBlend;
+      drawGroundTheme(GROUND_THEME.candy, false, true);
       ctx.globalAlpha = 1;
     }
     // снежок: ямы засыпаны снегом
@@ -1212,12 +1448,109 @@
     }
   }
 
+  // карамель и желейные батуты лежат на земле
+  function drawCandyFloor() {
+    for (const c of caramels) {
+      if (c.x > VR || c.x + c.w < VL) continue;
+      ctx.fillStyle = '#d98a1e';
+      rrect(c.x, GROUND - 6, c.w, 14, 6); ctx.fill();
+      ctx.strokeStyle = '#8a4f0e'; ctx.lineWidth = 2;
+      rrect(c.x, GROUND - 6, c.w, 14, 6); ctx.stroke();
+      ctx.fillStyle = '#d98a1e';
+      for (let gx = 18; gx < c.w - 14; gx += 44) { rrect(c.x + gx, GROUND + 4, 9, 12 + (gx % 3) * 4, 4.5); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255, 236, 180, 0.8)';
+      for (let gx = 12; gx < c.w - 30; gx += 64) ctx.fillRect(c.x + gx, GROUND - 3, 18, 2);
+    }
+    for (const j of jellies) {
+      if (j.x > VR || j.x + j.w < VL) continue;
+      const sq = Math.sin(j.sq * Math.PI * 3) * j.sq; // пружинит после прыжка
+      const h = 22 * (1 - sq * 0.5), w = j.w * (1 + sq * 0.12);
+      const x = j.x + j.w / 2 - w / 2;
+      ctx.strokeStyle = '#a3135e'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      rrect(x, GROUND - h, w, h + 4, [14, 14, 4, 4]);
+      ctx.fillStyle = 'rgba(255, 90, 170, 0.9)'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      rrect(x + 10, GROUND - h + 4, w * 0.35, 4, 2); ctx.fill();
+      text('↑', j.x + j.w / 2, GROUND - h - 14 - Math.abs(Math.sin(clock * 5)) * 6, 20, '#ffd1ea', 'center', '#a3135e');
+    }
+  }
+
+  // Платформы второго яруса: летом доски, зимой льдины, в Конфетной стране вафли с глазурью
+  function drawPlatforms() {
+    for (const p of platforms) {
+      if (p.x > VR || p.x + p.w < VL) continue;
+      const x = p.x, y = p.y, w = p.w, h = PLAT_H;
+      ctx.lineJoin = 'round';
+      if (p.kind === 'winter') {
+        // сосульки снизу
+        ctx.fillStyle = '#bfe6ff';
+        for (let ix = 10; ix < w - 10; ix += 22) {
+          const len = 8 + ((p.seed + ix) % 5) * 3;
+          ctx.beginPath(); ctx.moveTo(x + ix, y + h - 2); ctx.lineTo(x + ix + 5, y + h + len); ctx.lineTo(x + ix + 10, y + h - 2); ctx.fill();
+        }
+        ctx.strokeStyle = '#2f6a9a'; ctx.lineWidth = 3;
+        rrect(x, y, w, h, 7); ctx.fillStyle = 'rgba(150, 215, 250, 0.95)'; ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(x + 10, y + h - 7, w * 0.4, 2);
+        // снежная шапка
+        ctx.fillStyle = '#ffffff';
+        rrect(x - 2, y - 4, w + 4, 9, 4.5); ctx.fill();
+        ctx.strokeStyle = '#9cc0de'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (p.kind === 'candy') {
+        ctx.strokeStyle = '#6b3a12'; ctx.lineWidth = 3;
+        rrect(x, y, w, h, 5); ctx.fillStyle = '#e8b45e'; ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(140, 80, 20, 0.6)'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let ix = 12; ix < w - 4; ix += 12) { ctx.moveTo(x + ix, y + 5); ctx.lineTo(x + ix, y + h - 2); }
+        ctx.moveTo(x + 3, y + 11); ctx.lineTo(x + w - 3, y + 11);
+        ctx.stroke();
+        // глазурь с потёками и посыпкой
+        ctx.fillStyle = '#f27fbc';
+        rrect(x - 2, y - 4, w + 4, 9, 4.5); ctx.fill();
+        for (let ix = 8; ix < w - 10; ix += 26) { rrect(x + ix, y + 2, 8, 6 + ((p.seed + ix) % 4) * 3, 4); ctx.fill(); }
+        for (let ix = 6; ix < w - 8; ix += 11) {
+          ctx.fillStyle = GUMMY_COLORS[(p.seed + ix) % GUMMY_COLORS.length];
+          ctx.fillRect(x + ix, y - 2 + ((p.seed + ix) % 3) * 2, 4, 2);
+        }
+      } else {
+        // деревянная доска на лианах
+        ctx.strokeStyle = '#3f8a24'; ctx.lineWidth = 3;
+        for (const lx of [x + 16, x + w - 16]) { ctx.beginPath(); ctx.moveTo(lx, y); ctx.lineTo(lx + 4, VT - 10); ctx.stroke(); }
+        ctx.strokeStyle = OUT; ctx.lineWidth = 3;
+        rrect(x, y, w, h, 5); ctx.fillStyle = '#a86c38'; ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#c08a4e'; ctx.fillRect(x + 4, y + 3, w - 8, 3);
+        ctx.strokeStyle = 'rgba(59, 32, 16, 0.55)'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let ix = 40 + (p.seed % 20); ix < w - 20; ix += 56) { ctx.moveTo(x + ix, y + 4); ctx.lineTo(x + ix, y + h - 3); }
+        ctx.moveTo(x + 10, y + 11); ctx.lineTo(x + w * 0.45, y + 11);
+        ctx.stroke();
+        ell(x + 8, y + 9, 2, 2, '#5a3418', false); ell(x + w - 8, y + 9, 2, 2, '#5a3418', false);
+        // листочки
+        ctx.fillStyle = '#5fca45';
+        for (const lx of [x + 10, x + w - 22]) { ell(lx + 6, y - 2, 7, 4, '#5fca45', false, -0.3); ell(lx + 14, y - 1, 5, 3, '#7cc63b', false, 0.4); }
+      }
+    }
+  }
+
+  // зимой — снег, в Конфетной стране — цветная посыпка
   function drawSnowfall() {
-    if (zoneBlend <= 0) return;
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.8 * zoneBlend;
-    for (const f of snow) {
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    const snowA = zoneBlend * (1 - candyBlend);
+    if (snowA > 0) {
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.8 * snowA;
+      for (const f of snow) {
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (candyBlend > 0) {
+      ctx.globalAlpha = 0.85 * candyBlend;
+      snow.forEach((f, i) => {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.ph + clock * (i % 2 ? 2 : -2));
+        ctx.fillStyle = GUMMY_COLORS[i % GUMMY_COLORS.length];
+        ctx.fillRect(-f.r * 2, -f.r * 0.6, f.r * 4, f.r * 1.2);
+        ctx.restore();
+      });
     }
     ctx.globalAlpha = 1;
   }
@@ -1339,6 +1672,62 @@
     ctx.lineWidth = 3;
   }
 
+  // шоколадка в обёртке
+  function drawChoco(o) {
+    const x = o.x, y = GROUND - o.h, w = o.w, h = o.h;
+    ctx.lineWidth = 3; ctx.strokeStyle = '#2a140a'; ctx.lineJoin = 'round';
+    rrect(x, y, w, h, 5); ctx.fillStyle = '#6b3a1e'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#7f4826';
+    for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) {
+      rrect(x + 6 + i * 18, y + 5 + k * 16, 14, 12, 2); ctx.fill();
+    }
+    // обёртка
+    rrect(x + w * 0.5, y - 2, w * 0.5 + 2, h + 4, 4); ctx.fillStyle = '#d6263b'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd84a'; ctx.fillRect(x + w * 0.5 + 2, y + h / 2 - 4, w * 0.5 - 2, 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + w * 0.5 + 4, y + 3, 4, h - 6);
+  }
+
+  // мармеладный мишка; cx — центр, by — низ, s — масштаб
+  function drawGummyBear(cx, by, s, color) {
+    ctx.save();
+    ctx.translate(cx, by);
+    ctx.scale(s, s);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(40, 10, 20, 0.75)'; ctx.lineJoin = 'round';
+    ctx.globalAlpha *= 0.95;
+    ell(-11, -6, 8, 6, color); ell(11, -6, 8, 6, color);          // лапы
+    ell(0, -20, 17, 16, color);                                    // тело
+    ell(-16, -26, 6, 9, color, true, 0.5); ell(16, -26, 6, 9, color, true, -0.5); // руки
+    ell(-10, -48, 6, 6, color); ell(10, -48, 6, 6, color);         // уши
+    ell(0, -38, 14, 12, color);                                    // голова
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ell(-6, -43, 4, 3, 'rgba(255,255,255,0.55)', false);
+    ell(-7, -24, 4, 7, 'rgba(255,255,255,0.35)', false);
+    ell(-5, -38, 1.8, 1.8, '#2a0a12', false); ell(5, -38, 1.8, 1.8, '#2a0a12', false);
+    ctx.restore();
+  }
+
+  // леденец на палочке
+  function drawLolly(o) {
+    const cx = o.x + o.w / 2, cy = GROUND - o.h + o.w / 2;
+    const r = o.w / 2;
+    stick(cx, GROUND, cx, cy, 6, '#f4f0e6');
+    ctx.lineWidth = 3; ctx.strokeStyle = OUT;
+    ell(cx, cy, r, r, '#fff4fa');
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2); ctx.clip();
+    ctx.strokeStyle = o.color; ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let a = 0; a < Math.PI * 7; a += 0.2) {
+      const rr = a * (r / (Math.PI * 7));
+      const px = cx + Math.cos(a + clock * 1.5) * rr, py = cy + Math.sin(a + clock * 1.5) * rr;
+      if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ell(cx - r * 0.4, cy - r * 0.45, r * 0.22, r * 0.14, 'rgba(255,255,255,0.6)', false, -0.6);
+  }
+
   function drawObstacles() {
     for (const o of obstacles) {
       if (o.x > W + 40) continue;
@@ -1347,6 +1736,9 @@
       else if (o.type === 'stump') drawStump(o);
       else if (o.type === 'drift') drawDrift(o);
       else if (o.type === 'iceblock') drawIceBlock(o);
+      else if (o.type === 'choco') drawChoco(o);
+      else if (o.type === 'gummy') drawGummyBear(o.x + o.w / 2, GROUND, 1, o.color);
+      else if (o.type === 'lolly') drawLolly(o);
       else drawSnowman(o);
     }
   }
@@ -1367,7 +1759,8 @@
     for (const c of coins) {
       if (c.x > W + 30) continue;
       const sx = Math.abs(Math.cos(clock * 4 + c.phase));
-      if (c.crystal) drawCrystal(c.x, c.y + Math.sin(clock * 3 + c.phase) * 3, 1, sx);
+      if (c.gem === 'crystal') drawCrystal(c.x, c.y + Math.sin(clock * 3 + c.phase) * 3, 1, sx);
+      else if (c.gem === 'candy') drawWrappedCandy(c.x, c.y + Math.sin(clock * 3 + c.phase) * 3, 1, Math.sin(clock * 3 + c.phase) * 0.25);
       else drawCoinShape(c.x, c.y + Math.sin(clock * 3 + c.phase) * 2, 12, sx);
     }
   }
@@ -1385,6 +1778,36 @@
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.beginPath(); ctx.moveTo(-1, -13); ctx.lineTo(-7, -5); ctx.lineTo(-1, -5); ctx.closePath(); ctx.fill();
     ctx.restore();
+  }
+
+  // конфета в фантике (5 монет)
+  function drawWrappedCandy(x, y, s, rot = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(s, s);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#7a1048'; ctx.lineJoin = 'round';
+    ctx.fillStyle = '#ff9ad5';
+    for (const d of [-1, 1]) { // хвостики фантика
+      ctx.beginPath();
+      ctx.moveTo(d * 9, 0); ctx.lineTo(d * 22, -9); ctx.lineTo(d * 19, 0); ctx.lineTo(d * 22, 9); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ell(0, 0, 12, 10, '#ff4d9a');
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, 11, 9, 0, 0, Math.PI * 2); ctx.clip();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    for (const sx of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(sx - 4, -10); ctx.lineTo(sx + 4, 10); ctx.stroke(); }
+    ctx.restore();
+    ell(-4, -4, 3, 2, 'rgba(255,255,255,0.8)', false);
+    ctx.restore();
+  }
+
+  function heartPath(x, y, r) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + r * 0.9);
+    ctx.bezierCurveTo(x - r * 1.4, y - r * 0.1, x - r * 0.7, y - r * 1.2, x, y - r * 0.4);
+    ctx.bezierCurveTo(x + r * 0.7, y - r * 1.2, x + r * 1.4, y - r * 0.1, x, y + r * 0.9);
+    ctx.closePath();
   }
 
   function flakePath(x, y, r, rot) {
@@ -1433,6 +1856,27 @@
       ell(3, -61, 3, 3, '#e8344a', false);
       ell(-8, -60, 2, 2, '#3b82f6', false);
       ell(13, -60, 2, 2, '#3b82f6', false);
+    } else if (id === 'cupcake') {
+      // бумажная формочка
+      ctx.beginPath();
+      ctx.moveTo(-17, -66); ctx.lineTo(21, -66); ctx.lineTo(17, -51); ctx.lineTo(-13, -51); ctx.closePath();
+      ctx.fillStyle = '#ffd84a'; ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#d9a514'; ctx.lineWidth = 1.5;
+      for (const fx of [-9, -2, 5, 12]) { ctx.beginPath(); ctx.moveTo(fx, -64); ctx.lineTo(fx + 0.5, -53); ctx.stroke(); }
+      ctx.strokeStyle = OUT; ctx.lineWidth = 2.5;
+      // крем
+      ctx.beginPath();
+      ctx.moveTo(-20, -65); ctx.quadraticCurveTo(-22, -76, -10, -76); ctx.quadraticCurveTo(-8, -86, 3, -84);
+      ctx.quadraticCurveTo(14, -86, 14, -77); ctx.quadraticCurveTo(26, -76, 24, -65); ctx.closePath();
+      ctx.fillStyle = '#ffc2e2'; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-10, -73, 6, 2); ctx.fillRect(4, -79, 5, 2);
+      for (const [sx, sy, c] of [[-14, -69, '#3fb6ff'], [-2, -72, '#4fd65a'], [10, -70, '#ffb020'], [17, -67, '#9a5cff']]) {
+        ctx.fillStyle = c; ctx.fillRect(sx, sy, 4, 2);
+      }
+      // вишенка
+      ctx.beginPath(); ctx.moveTo(4, -90); ctx.quadraticCurveTo(8, -97, 12, -97); ctx.stroke();
+      ell(3, -88, 5, 5, '#e8213f');
+      ell(1.5, -89.5, 1.5, 1.2, 'rgba(255,255,255,0.8)', false);
     } else if (id === 'pompom') {
       domePath(); ctx.fillStyle = '#3b82f6'; ctx.fill(); ctx.stroke();
       ctx.save(); domePath(); ctx.clip();
@@ -1530,6 +1974,13 @@
       ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = 2.5;
       ctx.strokeRect(-1, -51, 25, 10);
       ctx.beginPath(); ctx.moveTo(11.5, -51); ctx.lineTo(11.5, -41); ctx.stroke();
+    } else if (id === 'heartglasses') {
+      ctx.strokeStyle = '#a3135e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(10.5, -46); ctx.lineTo(13, -46); ctx.moveTo(0, -46); ctx.lineTo(-9, -48); ctx.stroke();
+      for (const hx of [5, 18.5]) {
+        heartPath(hx, -46, 6.5); ctx.fillStyle = '#ff3d7f'; ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(1.5, -49, 2.5, 2); ctx.fillRect(15, -49, 2.5, 2);
     } else if (id === 'monocle') {
       ctx.strokeStyle = '#d4a52c'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(22, -41); ctx.quadraticCurveTo(28, -30, 21, -18); ctx.stroke();
@@ -1638,6 +2089,15 @@
       spin: b.spin, rot: dead && b.dieType === 'hit' ? b.rot : 0, squash: b.squash,
       hat: save.hat, glasses: save.glasses, skin: save.skin,
     });
+    if (run.bear && !run.rocket && !dead) { // мишка едет у бобра на спине
+      drawGummyBear(BX - 20, b.y + bob - 50 + Math.sin(clock * 12) * 1.5, 0.42, '#ff4d6d');
+    }
+    if (run.gum && !run.rocket && !dead) { // пузырь из жвачки: в воздухе раздувается
+      const r = air ? 12 + Math.sin(clock * 6) * 2 : 5 + Math.sin(clock * 4);
+      ctx.strokeStyle = '#a3135e'; ctx.lineWidth = 2;
+      ell(BX + 26 + r * 0.7, b.y + bob - 34, r, r, 'rgba(255, 143, 200, 0.92)');
+      ell(BX + 23 + r * 0.6, b.y + bob - 38, r * 0.3, r * 0.22, 'rgba(255,255,255,0.75)', false);
+    }
     if (run.rocket && !dead) {
       ctx.save();
       ctx.translate(BX - 2, b.y + 8);
@@ -1695,11 +2155,15 @@
   function drawShadow() {
     const b = beaver;
     if (state === 'dying' || state === 'over' || state === 'shop') return;
-    if (!run.stilts && pits.some((p) => BX > p.x && BX < p.x + p.w)) return;
-    const k = Math.max(0.3, 1 - (floorY() - b.y) / 300);
+    // тень падает на ближайшую платформу под бобром или на землю
+    const under = run.stilts || run.rocket ? null : platforms.filter((p) => BX > p.x && BX < p.x + p.w && p.y >= b.y - 1)
+      .sort((a, c) => a.y - c.y)[0];
+    if (!under && !run.stilts && pits.some((p) => BX > p.x && BX < p.x + p.w)) return;
+    const sy = under ? under.y : GROUND;
+    const k = Math.max(0.3, 1 - ((under ? under.y : floorY()) - b.y) / 300);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
-    ctx.ellipse(BX, GROUND + 2, 24 * k, 5 * k, 0, 0, Math.PI * 2);
+    ctx.ellipse(BX, sy + 2, 24 * k, 5 * k, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1764,6 +2228,27 @@
       ctx.beginPath(); ctx.arc(0, 0, 22, 0.2, 1.9); ctx.closePath(); ctx.fill();
     },
     sled() { ctx.save(); ctx.translate(-4, 10); ctx.scale(0.95, 0.95); drawSledShape(); ctx.restore(); },
+    gum() {
+      ctx.strokeStyle = '#a3135e'; ctx.lineWidth = 3;
+      ell(2, -2, 26, 26, '#ff8fc8');
+      ell(-8, -12, 8, 5, 'rgba(255,255,255,0.75)', false, -0.5);
+      ell(14, 8, 3, 3, 'rgba(255,255,255,0.5)', false);
+    },
+    bear() { drawGummyBear(0, 28, 0.95, '#ff4d6d'); },
+    sprinkles() {
+      [[-18, -10, 0.4], [-4, 6, -0.7], [10, -14, 1.1], [16, 12, 0.2], [-14, 18, -0.2], [2, -24, 0.8], [22, -2, -1]].forEach(([x, y, a], i) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+        ctx.fillStyle = GUMMY_COLORS[i % GUMMY_COLORS.length];
+        rrect(-7, -2.5, 14, 5, 2.5); ctx.fill();
+        ctx.restore();
+      });
+    },
+    hearts() {
+      ctx.strokeStyle = '#a3135e'; ctx.lineWidth = 2.5;
+      for (const [x, y, r, c] of [[-8, 4, 15, '#ff3d7f'], [16, -14, 9, '#ff9ad5'], [18, 18, 6, '#ff9ad5']]) {
+        heartPath(x, y, r); ctx.fillStyle = c; ctx.fill(); ctx.stroke();
+      }
+    },
     snowflakes() {
       for (const [x, y, r] of [[-8, 4, 16], [16, -16, 8], [16, 18, 6]]) {
         flakePath(x, y, r, 0.3); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke();
@@ -1806,6 +2291,14 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.stroke();
       } else if (p.shape === 'star') {
         starPath(p.x, p.y, p.size); ctx.fillStyle = p.color; ctx.fill();
+      } else if (p.shape === 'heart') {
+        heartPath(p.x, p.y, p.size); ctx.fillStyle = p.color; ctx.fill();
+      } else if (p.rot) {
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot + p.life * 8);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-(p.w || p.size) / 2, -(p.h || p.size) / 2, p.w || p.size, p.h || p.size);
+        ctx.restore();
       } else {
         const w = p.w || p.size, h = p.h || p.size;
         ctx.fillStyle = p.color;
@@ -1878,6 +2371,9 @@
       if (zone === 'summer') {
         const left = WINTER_AT_M - Math.floor(dist / PX_PER_METER);
         if (left <= 200 && left > 0) text(`До зимы ${left} м ❄`, SW / 2, yWinter, 18, '#d6f0ff');
+      } else if (zone === 'winter') {
+        const left = CANDY_AT_M - Math.floor(dist / PX_PER_METER);
+        if (left <= 200 && left > 0) text(`До Конфетной страны ${left} м 🍭`, SW / 2, yWinter, 18, '#ffc8e6');
       }
       // плашки бонусов; если не влезают в строку — переносим
       let cx = 16, cy = portrait ? 88 : 56;
@@ -1893,6 +2389,8 @@
       if (run.clover) add('clover', 'клевер');
       if (run.sled && !run.rocket) add('sled', `${Math.max(0, Math.ceil(run.sledT))} с`, run.sledT / SLED_TIME);
       if (run.snowball) add('snowball', 'ямы');
+      if (run.gum && !run.rocket) add('gum', `${Math.max(0, Math.ceil(run.gumT))} с`, run.gumT / GUM_TIME);
+      if (run.bear && !run.rocket) add('bear', `${Math.max(0, Math.ceil(run.bearT))} с`, run.bearT / BEAR_TIME);
       if (save.inv.log > 0) add('log', `×${save.inv.log}`);
       if (banner) {
         ctx.globalAlpha = Math.min(1, banner.t * 3, (3 - banner.t) * 2);
@@ -1939,6 +2437,8 @@
     if (save.inv.clover > 0) parts.push('клевер');
     if (save.inv.sled > 0) parts.push('санки');
     if (save.inv.snowball > 0) parts.push('снежок');
+    if (save.inv.gum > 0) parts.push('жвачка');
+    if (save.inv.bear > 0) parts.push('мармеладный мишка');
     if (save.inv.log > 0) parts.push(`брёвнышки ×${save.inv.log}`);
     return parts.length ? 'В забеге: ' + parts.join(', ') : '';
   }
@@ -1952,7 +2452,7 @@
         : 'Тап / клик / пробел — прыжок • ещё раз в воздухе — двойной', W / 2, 212, 18, '#cfe8c0');
       if (!TOUCH) text('P — пауза • S — магазин • M — звук', W / 2, 434, 15, '#9fb592');
       if (save.best > 0) text(`Рекорд: ${save.best} м`, W / 2, 252, 20, '#cfe8c0');
-      text(`❄ На ${WINTER_AT_M} м начинается зима`, W / 2, 406, 16, '#d6f0ff');
+      text(`❄ ${WINTER_AT_M} м — зима • 🍭 ${CANDY_AT_M} м — Конфетная страна`, W / 2, 406, 16, '#d6f0ff');
       const nb = nextRunBoosts();
       if (nb) text(nb, W / 2, 376, 18, '#ffcf8a');
     } else if (state === 'paused') {
@@ -1971,7 +2471,8 @@
       text(newBest ? 'Новый рекорд!' : `Рекорд: ${save.best} м`, W / 2, 242, 24, newBest ? '#7cff6b' : '#cfe8c0');
       text(`В копилке: ${save.coins}`, W / 2, 280, 24, '#ffe066');
       const nb = nextRunBoosts();
-      if (run.enteredWinter) text('❄ Ты добежал до зимы! ❄', W / 2, 312, 18, '#d6f0ff');
+      if (run.enteredCandy) text('🍭 Ты добежал до Конфетной страны! 🍭', W / 2, 312, 18, '#ffc8e6');
+      else if (run.enteredWinter) text('❄ Ты добежал до зимы! ❄', W / 2, 312, 18, '#d6f0ff');
       else if (nb) text(nb, W / 2, 312, 16, '#ffcf8a');
       if (overReady() && !TOUCH) text('пробел — ещё раз • S — магазин', W / 2, 412, 15, '#9fb592');
     }
@@ -1992,7 +2493,9 @@
       if (save.best > 0) { text(`Рекорд: ${save.best} м`, cx, y, 20, '#cfe8c0'); y += 32; }
       const nb = nextRunBoosts();
       if (nb) y = textWrap(nb, cx, y, 18, '#ffcf8a', SW - 60) + 6;
-      text(`❄ На ${WINTER_AT_M} м начинается зима`, cx, y, 17, '#d6f0ff');
+      text(`❄ ${WINTER_AT_M} м — зима`, cx, y, 17, '#d6f0ff');
+      y += 26;
+      text(`🍭 ${CANDY_AT_M} м — Конфетная страна`, cx, y, 17, '#ffc8e6');
       if (!TOUCH) text('P — пауза • S — магазин • M — звук', cx, y + 30, 15, '#9fb592');
     } else if (state === 'paused') {
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, SW, SH);
@@ -2013,7 +2516,8 @@
       text(newBest ? 'Новый рекорд!' : `Рекорд: ${save.best} м`, cx, t + 168, 24, newBest ? '#7cff6b' : '#cfe8c0');
       text(`В копилке: ${save.coins}`, cx, t + 206, 24, '#ffe066');
       const nb = nextRunBoosts();
-      if (run.enteredWinter) text('❄ Ты добежал до зимы! ❄', cx, t + 246, 19, '#d6f0ff');
+      if (run.enteredCandy) textWrap('🍭 Ты добежал до Конфетной страны! 🍭', cx, t + 240, 19, '#ffc8e6', SW - 100);
+      else if (run.enteredWinter) text('❄ Ты добежал до зимы! ❄', cx, t + 246, 19, '#d6f0ff');
       else if (nb) textWrap(nb, cx, t + 240, 16, '#ffcf8a', SW - 100);
       if (overReady() && !TOUCH) text('пробел — ещё раз • S — магазин', cx, t + 392, 15, '#9fb592');
     }
@@ -2072,7 +2576,7 @@
   }
 
   // верхняя точка шапки — чтобы высокие шапки помещались в иконку
-  const HAT_TOP = { cap: 72, cowboy: 80, viking: 86, tophat: 94, wizard: 106, crown: 82, propeller: 84, pompom: 82, ushanka: 74, santa: 90 };
+  const HAT_TOP = { cupcake: 96, cap: 72, cowboy: 80, viking: 86, tophat: 94, wizard: 106, crown: 82, propeller: 84, pompom: 82, ushanka: 74, santa: 90 };
 
   function paintItemIcon(cv, item) {
     paintCanvas(cv, () => {
@@ -2122,9 +2626,10 @@
       grid.className = 'grid';
       el.shopBody.appendChild(grid);
       if (sec.winter) grid.classList.add('winter');
-      const items = SHOP.filter((i) => (sec.winter ? i.winter : i.kind === sec.kind && !i.winter));
+      if (sec.candy) grid.classList.add('candy');
+      const items = SHOP.filter((i) => (sec.winter ? i.winter : sec.candy ? i.candy : i.kind === sec.kind && !i.winter && !i.candy));
       for (const it of items) {
-        const locked = it.winter && !save.winter;
+        const locked = (it.winter && !save.winter) || (it.candy && !save.candy);
         const card = document.createElement('div');
         card.className = 'card';
         card.dataset.id = it.id;
@@ -2139,7 +2644,7 @@
         let btn;
         if (locked) {
           card.classList.add('locked');
-          btn = `<button class="btn" disabled>❄ ${WINTER_AT_M} м</button>`;
+          btn = `<button class="btn" disabled>${it.candy ? `🍭 ${CANDY_AT_M}` : `❄ ${WINTER_AT_M}`} м</button>`;
           have = `${coinLabel(it.price)}`;
         } else if (it.kind === 'boost' || !owned) {
           if (it.kind === 'boost' && save.inv[it.id] > 0) {
@@ -2167,7 +2672,7 @@
 
   function buy(id) {
     const it = SHOP.find((i) => i.id === id);
-    if (!it || save.coins < it.price || (it.winter && !save.winter)) { sfx.nope(); return; }
+    if (!it || save.coins < it.price || (it.winter && !save.winter) || (it.candy && !save.candy)) { sfx.nope(); return; }
     if (it.kind !== 'boost' && save.owned[id]) return;
     save.coins -= it.price;
     if (it.kind === 'boost') {
@@ -2209,6 +2714,8 @@
     ctx.scale(view.k, view.k);
     drawBackground();
     drawGround();
+    drawCandyFloor();
+    drawPlatforms();
     drawObstacles();
     drawCoins();
     drawShadow();
@@ -2238,7 +2745,11 @@
   window.JB = {
     addCoins(n) { save.coins += n; writeSave(); if (state === 'shop') renderShop(); return save.coins; },
     setMeters(m) { dist = m * PX_PER_METER; return m; },
+    chunk(type) { spawnChunk(type); return type; },
     obstacle(type, x = W - 200) { addObstacle(type, x); return obstacles.length; },
-    info() { return { state, zone, speed: Math.round(speed), meters: Math.floor(dist / PX_PER_METER), music: mus.track, run: { ...run } }; },
+    plats() { spawnChunk('plats'); return platforms.length; },
+    platList() { return platforms.map((p) => ({ x: Math.round(p.x), y: p.y, w: Math.round(p.w) })); },
+    unlockAll() { save.winter = true; save.candy = true; writeSave(); if (state === 'shop') renderShop(); return 'ok'; },
+    info() { return { state, zone, candyBlend, y: Math.round(beaver.y), onPlat: !!beaver.plat, speed: Math.round(speed), meters: Math.floor(dist / PX_PER_METER), music: mus.track, run: { ...run } }; },
   };
 })();
