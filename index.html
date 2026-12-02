@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Бобёр в джунглях</title>
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0a1410">
+  <title>Jumping Beaver</title>
   <style>
     html, body {
       margin: 0;
@@ -47,6 +50,7 @@
     }
     #menuButtons { top: 296px; }
     #overButtons { top: 336px; }
+    #pauseButtons { top: 262px; }
 
     .btn {
       font: bold 24px "Trebuchet MS", "Arial Rounded MT Bold", system-ui, sans-serif;
@@ -137,7 +141,30 @@
     .card .have { font-size: 13px; color: #ffe066; min-height: 17px; font-weight: bold; }
     .card .btn { font-size: 16px; padding: 6px 14px; border-radius: 12px; box-shadow: 0 3px 0 #3b2010; gap: 6px; }
     .card .btn .coin { width: 15px; height: 15px; }
+    .grid.winter .card { background: #1f3550; border-color: #3d6a96; }
+    .grid.winter .card.equipped { border-color: #7cff6b; background: #23452f; }
+    .card.locked canvas, .card.locked .name, .card.locked .desc { opacity: 0.45; }
+    .card.locked .have { display: inline-flex; align-items: center; gap: 5px; justify-content: center; color: #9fb7d1; }
+    .card.locked .have .coin { width: 13px; height: 13px; }
     .card.flash { animation: flash 0.4s ease-out; }
+    /* ---------- Вертикальный телефон: экран 540×N логических px ---------- */
+    .portrait .btn { font-size: 26px; padding: 12px 26px; }
+    .portrait #shop { left: 10px; top: 10px; width: calc(100% - 20px); height: calc(100% - 20px); border-radius: 20px; }
+    .portrait .shop-head { padding: 10px 14px; gap: 12px; }
+    .portrait #preview { width: 76px; height: 76px; }
+    .portrait .shop-head h2 { font-size: 32px; }
+    .portrait .shop-head .btn { font-size: 22px; padding: 10px 20px; }
+    .portrait .shop-body { padding: 4px 12px 24px; }
+    .portrait .shop-body h3 { font-size: 24px; margin: 16px 0 10px; }
+    .portrait .shop-body h3 small { display: block; margin: 4px 0 0; font-size: 17px; }
+    .portrait .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .portrait .card { padding: 10px 8px 12px; gap: 5px; }
+    .portrait .card canvas { width: 84px; height: 84px; }
+    .portrait .card .name { font-size: 22px; }
+    .portrait .card .desc { font-size: 17px; }
+    .portrait .card .have { font-size: 17px; min-height: 22px; }
+    .portrait .card .btn { font-size: 21px; padding: 8px 18px; }
+    .portrait .card .btn .coin { width: 18px; height: 18px; }
     @keyframes flash { from { box-shadow: 0 0 0 6px #ffe066; } to { box-shadow: 0 0 0 0 transparent; } }
   </style>
 </head>
@@ -147,6 +174,10 @@
     <div id="ui">
       <div id="menuButtons" class="btns hidden">
         <button class="btn primary" data-act="play">Играть</button>
+        <button class="btn" data-act="shop">Магазин</button>
+      </div>
+      <div id="pauseButtons" class="btns hidden">
+        <button class="btn primary" data-act="resume">Продолжить</button>
         <button class="btn" data-act="shop">Магазин</button>
       </div>
       <div id="overButtons" class="btns hidden">
@@ -162,12 +193,7 @@
           </div>
           <button class="btn" data-act="closeShop">Готово</button>
         </div>
-        <div class="shop-body">
-          <h3>Бонусы <small>включаются сами в начале забега</small></h3>
-          <div class="grid" id="gridBoost"></div>
-          <h3>Шапки и очки <small>покупаешь один раз, надеваешь когда хочешь</small></h3>
-          <div class="grid" id="gridWear"></div>
-        </div>
+        <div class="shop-body" id="shopBody"></div>
       </div>
     </div>
   </div>
