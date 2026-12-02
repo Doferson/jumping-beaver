@@ -20,14 +20,157 @@
       align-items: center;
       justify-content: center;
     }
-    canvas {
-      display: block;
-      cursor: pointer;
+    #stage { position: relative; }
+    canvas#game { display: block; cursor: pointer; }
+
+    /* Интерфейс поверх canvas: 960×540, масштабируется вместе с игрой */
+    #ui {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 960px;
+      height: 540px;
+      transform-origin: 0 0;
+      pointer-events: none;
+      font-family: "Trebuchet MS", "Arial Rounded MT Bold", system-ui, sans-serif;
     }
+    .hidden { display: none !important; }
+
+    .btns {
+      position: absolute;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      pointer-events: auto;
+    }
+    #menuButtons { top: 296px; }
+    #overButtons { top: 336px; }
+
+    .btn {
+      font: bold 24px "Trebuchet MS", "Arial Rounded MT Bold", system-ui, sans-serif;
+      color: #fff;
+      background: #7a4a24;
+      border: 3px solid #3b2010;
+      border-radius: 16px;
+      padding: 10px 26px;
+      box-shadow: 0 4px 0 #3b2010;
+      cursor: pointer;
+      text-shadow: 0 2px 0 #3b2010;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #3b2010; }
+    .btn.primary { background: #f5b915; color: #3b2010; text-shadow: none; }
+    .btn.green { background: #4f9a2a; }
+    .btn:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; box-shadow: 0 4px 0 #3b2010; }
+
+    .coin {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffe680, #f5b915 60%, #c98a0b);
+      border: 2px solid #8a5a00;
+      display: inline-block;
+      box-sizing: border-box;
+      flex: none;
+    }
+
+    #shop {
+      position: absolute;
+      left: 40px;
+      top: 22px;
+      width: 880px;
+      height: 496px;
+      box-sizing: border-box;
+      background: #24170d;
+      border: 3px solid #f5b915;
+      border-radius: 24px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      color: #fff;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+    .shop-head {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 20px;
+      border-bottom: 2px solid #3e2a18;
+      background: #2e1d10;
+    }
+    #preview { width: 84px; height: 84px; }
+    .shop-head h2 { margin: 0; font-size: 34px; color: #ffd84a; text-shadow: 0 3px 0 #000; }
+    .balance { font-size: 24px; font-weight: bold; color: #ffe066; display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+    .balance .coin { width: 22px; height: 22px; }
+    .shop-head .btn { margin-left: auto; font-size: 20px; padding: 8px 20px; }
+
+    .shop-body {
+      overflow-y: auto;
+      padding: 4px 20px 18px;
+      touch-action: pan-y;
+      scrollbar-color: #7a4a24 transparent;
+    }
+    .shop-body h3 { color: #cfe8c0; margin: 12px 0 8px; font-size: 19px; }
+    .shop-body h3 small { color: #9fb592; font-weight: normal; font-size: 14px; margin-left: 8px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .card {
+      background: #3a2615;
+      border: 2px solid #5a3b20;
+      border-radius: 16px;
+      padding: 10px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+    }
+    .card.equipped { border-color: #7cff6b; background: #2f3a17; }
+    .card canvas { width: 72px; height: 72px; }
+    .card .name { font-weight: bold; font-size: 17px; }
+    .card .desc { font-size: 13px; color: #d9c7ad; line-height: 1.25; flex: 1; }
+    .card .have { font-size: 13px; color: #ffe066; min-height: 17px; font-weight: bold; }
+    .card .btn { font-size: 16px; padding: 6px 14px; border-radius: 12px; box-shadow: 0 3px 0 #3b2010; gap: 6px; }
+    .card .btn .coin { width: 15px; height: 15px; }
+    .card.flash { animation: flash 0.4s ease-out; }
+    @keyframes flash { from { box-shadow: 0 0 0 6px #ffe066; } to { box-shadow: 0 0 0 0 transparent; } }
   </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="ui">
+      <div id="menuButtons" class="btns hidden">
+        <button class="btn primary" data-act="play">Играть</button>
+        <button class="btn" data-act="shop">Магазин</button>
+      </div>
+      <div id="overButtons" class="btns hidden">
+        <button class="btn primary" data-act="play">Ещё раз</button>
+        <button class="btn" data-act="shop">Магазин</button>
+      </div>
+      <div id="shop" class="hidden">
+        <div class="shop-head">
+          <canvas id="preview" width="168" height="168"></canvas>
+          <div>
+            <h2>Магазин</h2>
+            <div class="balance"><span class="coin"></span><span id="balance">0</span></div>
+          </div>
+          <button class="btn" data-act="closeShop">Готово</button>
+        </div>
+        <div class="shop-body">
+          <h3>Бонусы <small>включаются сами в начале забега</small></h3>
+          <div class="grid" id="gridBoost"></div>
+          <h3>Шапки и очки <small>покупаешь один раз, надеваешь когда хочешь</small></h3>
+          <div class="grid" id="gridWear"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <script src="game.js"></script>
 </body>
 </html>
